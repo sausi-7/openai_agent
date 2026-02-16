@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chat Interface</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f4f4;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+}
+
+.chat-container {
+  width: 600px;
+  height: 80vh;
+  background: white;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+}
+
+.chat-header {
+  padding: 15px;
+  background: #667eea;
+  color: white;
+  font-weight: bold;
+  text-align: center;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 15px;
+  background: #fafafa;
+}
+
+.message {
+  margin-bottom: 12px;
+}
+
+.user {
+  text-align: right;
+}
+
+.assistant {
+  text-align: left;
+}
+
+.message-content {
+  display: inline-block;
+  padding: 10px 14px;
+  border-radius: 15px;
+  max-width: 70%;
+}
+
+.user .message-content {
+  background: #667eea;
+  color: white;
+}
+
+.assistant .message-content {
+  background: #eaeaea;
+}
+
+.chat-input-container {
+  display: flex;
+  padding: 10px;
+  border-top: 1px solid #ddd;
+}
+
+.chat-input {
+  flex: 1;
+  padding: 10px;
+  border-radius: 20px;
+  border: 1px solid #ccc;
+  outline: none;
+}
+
+.send-button {
+  margin-left: 10px;
+  padding: 10px 20px;
+  border-radius: 20px;
+  border: none;
+  background: #667eea;
+  color: white;
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div class="chat-container">
+  <div class="chat-header">
+    Simple Chat
+    <div id="sessionInfo" style="font-size:12px;"></div>
+  </div>
+
+  <div class="chat-messages" id="chatMessages"></div>
+
+  <div class="chat-input-container">
+    <input type="text" id="chatInput" class="chat-input" placeholder="Type message..." />
+    <button type="button" id="sendButton" class="send-button">Send</button>
+  </div>
+</div>
+
+<script>
+const API_URL = "http://127.0.0.1:8000/chat";
+
+// Persistent session
+let sessionId = localStorage.getItem("chat_session");
+if (!sessionId) {
+  sessionId = crypto.randomUUID();
+  localStorage.setItem("chat_session", sessionId);
+}
+
+document.getElementById("sessionInfo").innerText = "Session: " + sessionId;
+
+const chatMessages = document.getElementById("chatMessages");
+const chatInput = document.getElementById("chatInput");
+const sendButton = document.getElementById("sendButton");
+
+function addMessage(content, role) {
+  const div = document.createElement("div");
+  div.className = "message " + role;
+  div.innerHTML = `<div class="message-content">${escapeHtml(content)}</div>`;
+  chatMessages.appendChild(div);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+async function sendMessage() {
+  const message = chatInput.value.trim();
+  if (!message) return;
+
+  addMessage(message, "user");
+  chatInput.value = "";
+
+  try {
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: message,
+        session_id: sessionId
+      })
+    });
+
+    const text = await response.text();
+    console.log("RAW RESPONSE:", text);
+
+    if (!response.ok) {
+      throw new Error("Server error: " + text);
+    }
+
+    const data = JSON.parse(text);
+
+    if (data.response) {
+      addMessage(data.response, "assistant");
+    } else {
+      addMessage("⚠ No response field in server reply", "assistant");
+    }
+
+  } catch (error) {
+    console.error(error);
+    addMessage("❌ Error: " + error.message, "assistant");
+  }
+}
+
+sendButton.addEventListener("click", (e) => {
+  e.preventDefault();
+  sendMessage();
+});
+
+chatInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+</script>
+
+</body>
+</html>
